@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kastamonu Merkez – Taşkın Duyarlılığı ve Toplanma Alanı Erişilebilirliği</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#d9e2ec; --accent:#0b7285; --panel:#ffffff; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font-family:"Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color:var(--ink); }
+  #app { display:flex; height:100%; }
+  #panel { width:360px; flex:0 0 360px; overflow-y:auto; background:var(--panel); border-right:1px solid var(--line);
+           padding:18px 18px 28px; }
+  #map { flex:1; }
+  h1 { font-size:18px; line-height:1.3; margin:0 0 6px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); margin:20px 0 8px; }
+  p, li { font-size:13px; line-height:1.5; color:var(--muted); }
+  .alt { font-size:12px; color:var(--muted); margin:0 0 10px; }
+  .kpi { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi div { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .kpi b { display:block; font-size:18px; color:var(--ink); }
+  .kpi span { font-size:11.5px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:right; padding:5px 4px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  .kaynak { font-size:11.5px; }
+  .lejant { background:#fff; padding:10px 12px; border-radius:8px; box-shadow:0 1px 6px rgba(0,0,0,.25);
+            font-size:12px; line-height:1.45; max-height:60vh; overflow-y:auto; min-width:190px; }
+  .lejant h4 { margin:8px 0 4px; font-size:12px; }
+  .lejant h4:first-child { margin-top:0; }
+  .sw { display:inline-block; width:14px; height:12px; margin-right:6px; vertical-align:-1px; border:1px solid rgba(0,0,0,.25); }
+  .ln { display:inline-block; width:16px; height:3px; margin-right:6px; vertical-align:3px; }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px; vertical-align:-1px; border:1px solid #222; }
+  .leaflet-popup-content { font-size:12.5px; line-height:1.45; min-width:200px; }
+  .leaflet-popup-content h3 { margin:0 0 6px; font-size:14px; }
+  .leaflet-popup-content td { padding:2px 4px; border:0; }
+  .etiket { background:transparent; border:0; box-shadow:none; color:#5f3dc4; font-weight:700; font-size:13px;
+            text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+  .lej-btn { display:block; width:100%; border:0; background:#f1f3f5; border-radius:6px; padding:4px 8px;
+             font:600 12px inherit; cursor:pointer; margin-bottom:6px; text-align:left; }
+  @media (max-width: 760px) {
+    #app { flex-direction:column-reverse; }
+    #panel { width:100%; flex:0 0 auto; max-height:42vh; border-right:0; border-top:1px solid var(--line); }
+    #map { flex:1 1 auto; min-height:58vh; }
+    .lejant { max-height:30vh; font-size:11px; min-width:150px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>Kastamonu Merkez: Taşkın Duyarlılığı ve Afet Toplanma Alanı Erişilebilirliği</h1>
+    <p class="alt" id="altbaslik"></p>
+    <p>Kent merkezi Karaçomak Deresi vadisinde gelişmiştir. Bu çalışma, AHP tabanlı çok kriterli analizle taşkın
+       duyarlılığını haritalamakta; açık alanların afet toplanma alanı olarak uygunluğunu ve yol ağı üzerinden
+       yaya erişimini değerlendirmektedir.</p>
+
+    <h2>Temel bulgular</h2>
+    <div class="kpi" id="kpi"></div>
+
+    <h2>Senaryo karşılaştırması</h2>
+    <table id="senaryo"></table>
+    <p style="font-size:12px">A: taşkın riski gözetilmeden (alan ≥ 500 m², eğim ≤ %15).
+       B: ek olarak yüksek taşkın riskli alanlar dışlanır (AFAD “ikincil tehlikelerden uzaklık” ilkesi).</p>
+
+    <h2>Taşkın duyarlılığına göre nüfus</h2>
+    <table id="taskin"></table>
+
+    <h2>AHP ağırlıkları</h2>
+    <table id="ahp"></table>
+
+    <h2>Yöntem</h2>
+    <ul>
+      <li>Kriterler: HAND (dereye göre yükseklik farkı), dereye uzaklık, eğim, TWI, arazi örtüsü.</li>
+      <li>Yaya erişimi: OSM yol ağı üzerinde çok kaynaklı Dijkstra en kısa yol analizi.</li>
+      <li>Kapasite: kişi başına 2 m² (AFAD hedefi); 2,5 m² ile duyarlılık testi.</li>
+      <li>Öncelik: taşkın duyarlılığı (yüksek/çok yüksek) × 500 m üzeri yaya mesafesi.</li>
+    </ul>
+
+    <h2>Veri kaynakları</h2>
+    <p class="kaynak" id="kaynak"></p>
+    <p class="kaynak" id="hazirlayan"></p>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="data.js"></script>
+<script>
+(function () {
+  const V = window.VERI, O = window.OZET, A = window.AHP, M = window.META;
+  const nf = new Intl.NumberFormat("tr-TR");
+  const n = v => (v === null || v === undefined || Number.isNaN(v)) ? "–" : nf.format(Math.round(v));
+  const SINIF = ["", "Çok düşük", "Düşük", "Orta", "Yüksek", "Çok yüksek"];
+  const TUR = { "Yesil alan": "Yeşil alan", "Spor sahasi": "Spor sahası", "Park": "Park",
+    "Cocuk oyun alani": "Çocuk oyun alanı", "Okul bahcesi": "Okul bahçesi", "Stadyum": "Stadyum",
+    "Rekreasyon alani": "Rekreasyon alanı", "Hastane": "Hastane", "Itfaiye": "İtfaiye", "Emniyet": "Emniyet",
+    "Okul": "Okul", "Universite": "Üniversite", "Eczane": "Eczane", "Anaokulu": "Anaokulu",
+    "Saglik ocagi/Klinik": "Sağlık ocağı/Klinik" };
+  const tr = s => TUR[s] || s || "–";
+  const neden = s => !s ? "" : s.replace(/alan<500 m2/g, "alan < 500 m²").replace(/egim>%15/g, "eğim > %15")
+                                .replace(/taskin riski yuksek/g, "taşkın riski yüksek");
+  const ONC = { 1: ["#c92a2a", "1 – Çok yüksek"], 2: ["#f08c00", "2 – Yüksek"], 3: ["#ffd43b", "3 – Orta"], 4: ["#69db7c", "4 – Düşük"] };
+  const TESIS = { Hastane: "#e03131", Itfaiye: "#f76707", Emniyet: "#1971c2", Okul: "#7048e8", Universite: "#862e9c", Eczane: "#2f9e44" };
+  const satir = (k, v) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`;
+
+  // ---------------- Bilgi paneli
+  document.getElementById("altbaslik").textContent = `${M.ders} · Sentinel-2 görüntü tarihi: ${M.s2_tarih}`;
+  const sA = O.senaryo_karsilastirma.A_taskin_gozetilmeden, sB = O.senaryo_karsilastirma.B_afad_olcutleri;
+  const nt = O.nufus_taskin_sinifina_gore;
+  const yuksekNufus = (nt["Yuksek"] || 0) + (nt["Cok yuksek"] || 0);
+  const kpi = [
+    [n(O.toplam_nufus), "çalışma alanı nüfusu (WorldPop 2025)"],
+    [n(yuksekNufus), "yüksek/çok yüksek taşkın duyarlılığında yaşayan"],
+    [`${O.uygun_alan_sayisi} / ${O.acik_alan_sayisi}`, "ölçütleri sağlayan açık alan"],
+    ["%" + Math.round(O.kapasite_karsilama_orani_2m2 * 100), "uygun alan kapasitesinin nüfusu karşılama oranı"],
+    [n(O.nufus_oncelik["1 - Cok yuksek"]), "1. öncelikli bölgelerde yaşayan"],
+    [O.kritik_tesis_yuksek_risk.length, "yüksek riskli bölgede kritik tesis"],
+  ];
+  document.getElementById("kpi").innerHTML = kpi.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join("");
+  document.getElementById("senaryo").innerHTML =
+    `<tr><th></th><th>A</th><th>B</th></tr>` +
+    `<tr><td>Toplanma alanı sayısı</td><td>${sA.alan_sayisi}</td><td>${sB.alan_sayisi}</td></tr>` +
+    `<tr><td>Kapasite (kişi, 2 m²)</td><td>${n(sA.kapasite_2m2)}</td><td>${n(sB.kapasite_2m2)}</td></tr>` +
+    `<tr><td>500 m içinde erişen nüfus</td><td>${n(sA.nufus_500m_ici)}</td><td>${n(sB.nufus_500m_ici)}</td></tr>` +
+    `<tr><td>1000 m içinde erişen nüfus</td><td>${n(sA.nufus_1000m_ici)}</td><td>${n(sB.nufus_1000m_ici)}</td></tr>` +
+    `<tr><td>Nüfus ağırlıklı ort. mesafe</td><td>${n(sA.agirlikli_ort_mesafe_m)} m</td><td>${n(sB.agirlikli_ort_mesafe_m)} m</td></tr>`;
+  const anah = { "Cok dusuk": 1, "Dusuk": 2, "Orta": 3, "Yuksek": 4, "Cok yuksek": 5 };
+  document.getElementById("taskin").innerHTML = `<tr><th>Sınıf</th><th>Nüfus</th><th>Alan (ha)</th></tr>` +
+    Object.entries(anah).map(([k, i]) =>
+      `<tr><td><span class="sw" style="background:${M.sinif_renk[i - 1]}"></span>${SINIF[i]}</td>` +
+      `<td>${n(nt[k] || 0)}</td><td>${n(A.sinif_alanlari_ha[String(i)])}</td></tr>`).join("");
+  const KAD = { HAND: "HAND", UZAK: "Dereye uzaklık", EGIM: "Eğim", TWI: "TWI", ARAZI: "Arazi örtüsü" };
+  document.getElementById("ahp").innerHTML = `<tr><th>Kriter</th><th>Ağırlık</th></tr>` +
+    Object.entries(A.agirliklar).map(([k, v]) => `<tr><td>${KAD[k] || k}</td><td>${v.toFixed(3)}</td></tr>`).join("") +
+    `<tr><td>Tutarlılık oranı (CR)</td><td>${Number(A.CR).toFixed(3)}</td></tr>`;
+  document.getElementById("kaynak").innerHTML =
+    `© OpenStreetMap katkıcıları (ODbL) · Copernicus DEM GLO-30 (© DLR/Airbus, ESA) · ESA WorldCover 2021 (CC BY 4.0) · ` +
+    `Sentinel-2 L2A, Copernicus (${M.s2_tarih}) · WorldPop 2025, 100 m (CC BY 4.0) · Uydu altlığı: Esri World Imagery.`;
+  document.getElementById("hazirlayan").textContent = `Hazırlayan: ${M.hazirlayan}`;
+
+  // ---------------- Harita
+  const map = L.map("map", { zoomControl: true });
+  // Cizim sirasi: alan katmanlari altta, akarsu ortada, toplanma alanlari ve tesisler ustte
+  [["alt", 405], ["akarsu", 415], ["ust", 425], ["nokta", 435]].forEach(([ad, z]) => { map.createPane(ad).style.zIndex = z; });
+  const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları' }).addTo(map);
+  const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "Görüntü © Esri, Maxar, Earthstar Geographics" });
+
+  const taskin = L.imageOverlay("taskin_duyarlilik.png", M.taskin_sinirlar, { opacity: 0.55, interactive: false }).addTo(map);
+
+  const hizmet = L.geoJSON(V.hizmet, { pane: "alt",
+    style: f => f.properties.esik_m === 500
+      ? { color: "#2b8a3e", weight: 1, fillColor: "#2b8a3e", fillOpacity: 0.30 }
+      : { color: "#74b816", weight: 1, fillColor: "#94d82d", fillOpacity: 0.22 },
+    onEachFeature: (f, l) => l.bindPopup(`<h3>Yaya hizmet alanı</h3>En yakın uygun toplanma alanına ağ mesafesi ≤ ${f.properties.esik_m} m`)
+  });
+
+  const nufus = L.geoJSON(V.nufus, { pane: "alt",
+    style: f => ({ color: "#fff", weight: 0.3, fillColor: ONC[f.properties.oncelik][0], fillOpacity: 0.65 }),
+    onEachFeature: (f, l) => {
+      const p = f.properties;
+      l.bindPopup(`<h3>Nüfus hücresi (100 m)</h3><table>` +
+        satir("Nüfus (2025)", n(p.nufus)) + satir("Taşkın sınıfı", SINIF[p.taskin_sinif] || "–") +
+        satir("Uygun alana mesafe (B)", p.mesafe_m === null ? "erişim yok" : n(p.mesafe_m) + " m") +
+        satir("Senaryo A mesafesi", p.mesafe_senaryoA_m === null ? "erişim yok" : n(p.mesafe_senaryoA_m) + " m") +
+        satir("En yakın alan no", p.en_yakin_alan || "–") +
+        satir("Öncelik", ONC[p.oncelik][1]) + `</table>`);
+    }
+  });
+
+  const akarsu = L.geoJSON(V.akarsular, { pane: "akarsu",
+    style: { color: "#1c7ed6", weight: 3, opacity: 0.9 },
+    onEachFeature: (f, l) => l.bindTooltip(f.properties.ad || "Akarsu", { sticky: true })
+  }).addTo(map);
+
+  const toplanma = L.geoJSON(V.toplanma, { pane: "ust",
+    style: f => f.properties.uygun
+      ? { color: "#063f48", weight: 1.5, fillColor: "#0b7285", fillOpacity: 0.8 }
+      : { color: "#495057", weight: 1, fillColor: "#adb5bd", fillOpacity: 0.6 },
+    onEachFeature: (f, l) => {
+      const p = f.properties;
+      let h = `<h3>${p.ad ? p.ad : tr(p.tur)}</h3><table>` + satir("Tür", tr(p.tur)) +
+        satir("Alan", n(p.alan_m2) + " m²") + satir("Ortalama eğim", p.ort_egim === null ? "–" : "%" + p.ort_egim.toLocaleString("tr-TR")) +
+        satir("Yüksek taşkın riski oranı", p.yuksek_risk_oran === null ? "–" : "%" + Math.round(p.yuksek_risk_oran * 100)) +
+        satir("Kapasite (2 m²/kişi)", n(p.kapasite_kisi) + " kişi") +
+        satir("Durum", p.uygun ? "<span style='color:#0b7285'>Uygun</span>" : "<span style='color:#c92a2a'>Uygun değil</span>");
+      if (!p.uygun) h += satir("Neden", neden(p.uygun_degil_nedeni));
+      if (p.uygun) h += satir("Atanan nüfus", n(p.atanan_nufus) + " kişi") +
+        satir("Doluluk oranı", p.doluluk_orani === null ? "–" : "%" + Math.round(p.doluluk_orani * 100));
+      l.bindPopup(h + "</table>");
+    }
+  }).addTo(map);
+
+  const oneriler = L.geoJSON(V.oneriler, { pane: "ust",
+    style: { color: "#5f3dc4", weight: 2, fillColor: "#9c36b5", fillOpacity: 0.75 },
+    onEachFeature: (f, l) => {
+      const p = f.properties;
+      l.bindTooltip("Ö" + p.oneri_no, { permanent: true, direction: "center", className: "etiket" });
+      l.bindPopup(`<h3>Öneri Ö${p.oneri_no}: yeni toplanma alanı</h3><table>` +
+        satir("Alan", n(p.alan_m2) + " m²") + satir("Kapasite (2 m²/kişi)", n(p.kapasite_kisi) + " kişi") +
+        satir("500 m içindeki 1. öncelikli nüfus", n(p.hizmet_edilecek_nufus) + " kişi") +
+        satir("En yakın kritik hücreye uzaklık", n(p.kritik_hucreye_uzaklik_m) + " m") +
+        `</table><p style="margin:6px 0 0;font-size:11.5px">Düz (eğim ≤ %10), düşük taşkın duyarlılıklı boş alan; sahada doğrulanmalıdır.</p>`);
+    }
+  }).addTo(map);
+
+  const tesisler = L.geoJSON(V.tesisler, {
+    pointToLayer: (f, ll) => L.circleMarker(ll, { pane: "nokta",
+      radius: f.properties.tur === "Eczane" ? 4.5 : 7, color: f.properties.taskin_sinif >= 4 ? "#000" : "#222",
+      weight: f.properties.taskin_sinif >= 4 ? 2.5 : 1, fillColor: TESIS[f.properties.tur] || "#555", fillOpacity: 0.95 }),
+    onEachFeature: (f, l) => {
+      const p = f.properties;
+      l.bindPopup(`<h3>${p.ad || tr(p.tur)}</h3><table>` + satir("Tür", tr(p.tur)) +
+        satir("Taşkın duyarlılığı", SINIF[p.taskin_sinif] || "–") + `</table>` +
+        (p.taskin_sinif >= 4 ? `<p style="margin:6px 0 0;color:#c92a2a;font-size:12px">Yüksek riskli bölgede kritik tesis</p>` : ""));
+    }
+  }).addTo(map);
+
+  L.control.layers(
+    { "OpenStreetMap": osm, "Uydu görüntüsü (Esri)": uydu },
+    { "Taşkın duyarlılık sınıfı (AHP)": taskin, "Yaya hizmet alanı (500 / 1000 m)": hizmet,
+      "Müdahale önceliği (nüfus hücreleri)": nufus, "Akarsular": akarsu,
+      "Toplanma alanı adayları": toplanma, "Önerilen yeni toplanma alanları": oneriler, "Kritik tesisler": tesisler },
+    { collapsed: window.innerWidth < 760 }).addTo(map);
+  L.control.scale({ metric: true, imperial: false }).addTo(map);
+
+  // Lejant
+  const lej = L.control({ position: "bottomright" });
+  lej.onAdd = function () {
+    const d = L.DomUtil.create("div", "lejant");
+    const btn = L.DomUtil.create("button", "lej-btn", d);
+    const ic = L.DomUtil.create("div", "lej-ic", d);
+    btn.type = "button";
+    const ayarla = acik => { ic.style.display = acik ? "block" : "none"; btn.textContent = acik ? "Lejant ▴" : "Lejant ▾"; };
+    ayarla(window.innerWidth >= 760);
+    btn.onclick = () => ayarla(ic.style.display === "none");
+    ic.innerHTML =
+      `<h4>Taşkın duyarlılığı</h4>` + [1, 2, 3, 4, 5].map(i => `<div><span class="sw" style="background:${M.sinif_renk[i - 1]}"></span>${SINIF[i]}</div>`).join("") +
+      `<h4>Toplanma alanları</h4><div><span class="sw" style="background:#0b7285"></span>Uygun</div>` +
+      `<div><span class="sw" style="background:#adb5bd"></span>Uygun değil</div>` +
+      `<div><span class="sw" style="background:#9c36b5"></span>Önerilen yeni alan (Ö1…)</div>` +
+      `<h4>Yaya hizmet alanı</h4><div><span class="sw" style="background:#2b8a3e;opacity:.6"></span>≤ 500 m</div>` +
+      `<div><span class="sw" style="background:#94d82d;opacity:.6"></span>500–1000 m</div>` +
+      `<h4>Müdahale önceliği</h4>` + [1, 2, 3, 4].map(i => `<div><span class="sw" style="background:${ONC[i][0]}"></span>${ONC[i][1]}</div>`).join("") +
+      `<h4>Kritik tesisler</h4>` + Object.entries(TESIS).map(([k, c]) => `<div><span class="dot" style="background:${c}"></span>${tr(k)}</div>`).join("") +
+      `<div style="margin-top:4px;font-size:11px;color:#52606d">Kalın siyah çerçeve: yüksek riskli bölgede</div>` +
+      `<h4>Diğer</h4><div><span class="ln" style="background:#1c7ed6"></span>Akarsu (Karaçomak Deresi)</div>`;
+    L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    return d;
+  };
+  lej.addTo(map);
+
+  map.fitBounds(toplanma.getBounds().pad(0.03));
+  setTimeout(() => map.invalidateSize(), 200);
+})();
+</script>
+</body>
+</html>
